@@ -128,6 +128,19 @@ async function putFile(path,file){
   const c=await api('POST','/git/commits',{message:'add apk',tree:tree.sha,parents:[ref.object.sha]});
   await api('PATCH','/git/refs/heads/'+br,{sha:c.sha});
 }
+async function uploadAsset(fname,file){
+  const {repo}=cfg();
+  let rel;
+  try{rel=await api('GET','/releases/tags/apps')}
+  catch(e){rel=await api('POST','/releases',{tag_name:'apps',name:'Apps',body:'ملفات التطبيقات',make_latest:'false'})}
+  const r=await fetch('https://uploads.github.com/repos/'+repo+'/releases/'+rel.id+'/assets?name='+encodeURIComponent(fname),{method:'POST',headers:{...GH(),'Content-Type':'application/vnd.android.package-archive'},body:file});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(r.status+' '+((j&&j.message)||''));
+  return {url:j.browser_download_url,id:j.id};
+}
+async function delAsset(id){
+  await fetch('https://api.github.com/repos/'+cfg().repo+'/releases/assets/'+id,{method:'DELETE',headers:GH()});
+}
 async function delFile(path){
   const u='https://api.github.com/repos/'+cfg().repo+'/contents/'+path;
   const g=await fetch(u,{headers:GH()});if(!g.ok)return;
@@ -160,18 +173,18 @@ function settings(note){
     const f=apk.files[0];
     if(!name.value.trim()){msg.className='msg e';msg.textContent='اكتب الاسم';return}
     if(!u&&!f){msg.className='msg e';msg.textContent='اختر ملف APK أو اكتب رابط';return}
-    const id=Date.now().toString(36);
+    const id=Date.now().toString(36);let assetId=null;
     if(f){
-      if(f.size>95*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 95MB، وGitHub ما يقبل أكبر من 100MB. استخدم Releases وحط رابطه';return}
+      if(f.size>1.9*1024*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 2GB';return}
       if(!cfg().token){msg.className='msg e';msg.textContent='اربط GitHub أولاً من القسم تحت';return}
       const fn=id+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
       msg.className='msg';msg.textContent='جاري رفع الملف، انتظر...';
-      try{await putFile('apks/'+fn,f);u='apks/'+fn}
+      try{const up=await uploadAsset(fn,f);u=up.url;assetId=up.id}
       catch(e){msg.className='msg e';msg.textContent='تعذر رفع الملف ('+e.message+')';return}
     }
     let icon=emoji.value.trim();
     if(file.files[0]){try{icon=await resizeIcon(file.files[0])}catch(e){}}
-    const it={id,type:f?'apk':type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon};
+    const it={id,type:f?'apk':type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon,asset:assetId};
     await commit([...state,it],msg,true);
   }},'إضافة');
   const list=h('div',{});
@@ -180,6 +193,7 @@ function settings(note){
     del.addEventListener('click',()=>{
       if(!sure){sure=true;del.textContent='تأكيد؟';del.className='b d';return}
       (async()=>{
+        if(it.asset){msg.textContent='جاري الحذف...';try{await delAsset(it.asset)}catch(e){}}
         if((it.url||'').startsWith('apks/')){msg.textContent='جاري الحذف...';try{await delFile(it.url)}catch(e){}}
         commit(state.filter(x=>x.id!==it.id),msg,true);
       })();
