@@ -42,10 +42,10 @@ button.d{background:var(--bad)}
 <body>
 <div id="app"></div>
 <script>
-const PIN='1323';
 const app=document.getElementById('app');
 let state=[];
 const ls={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const getPin=()=>ls.get('ap_pin')||'1323';
 const guess=()=>{const m=location.hostname.match(/^(.+)\.github\.io$/);const p=location.pathname.split('/')[1];return m&&p?m[1]+'/'+p:''};
 const cfg=()=>({repo:ls.get('ap_repo')||guess(),token:ls.get('ap_token')});
 
@@ -95,7 +95,7 @@ function modal(content){closeModal();const o=h('div',{class:'ov',id:'modal',oncl
 function askPin(){
   const inp=h('input',{type:'password',inputmode:'numeric',placeholder:'الرمز',autocomplete:'off'});
   const msg=h('div',{class:'msg e'});
-  const go=()=>{if(inp.value===PIN)settings();else{msg.textContent='الرمز غير صحيح';inp.value=''}};
+  const go=()=>{if(inp.value===getPin())settings();else{msg.textContent='الرمز غير صحيح';inp.value=''}};
   inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   modal([h('h2',{},'أدخل رمز الإعدادات'),inp,msg,h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'b',onclick:go},'دخول'),h('button',{class:'b g',onclick:closeModal},'إلغاء'))]);
   setTimeout(()=>inp.focus(),50);
@@ -168,6 +168,37 @@ async function commit(next,msg,reopen){
     if(reopen)settings('تم الحفظ');
   }catch(e){msg.className='msg e';msg.textContent='تعذر الحفظ ('+e.message+'). تأكد من المستودع والتوكن وصلاحية Contents';}
 }
+function editApp(it){
+  const msg=h('div',{class:'msg'});
+  const name=h('input',{value:it.name});
+  const desc=h('textarea',{rows:'2'});desc.value=it.desc||'';
+  const ver=h('input',{value:it.ver||''});
+  const url=h('input',{dir:'ltr',value:it.url||''});
+  const hasImg=(it.icon||'').startsWith('data:image/');
+  const emoji=h('input',{value:hasImg?'':(it.icon||''),placeholder:hasImg?'صورة حالية (اختر صورة جديدة لتغييرها)':'إيموجي'});
+  const img=h('input',{type:'file',accept:'image/*'});
+  const save=h('button',{class:'b',onclick:async()=>{
+    if(!name.value.trim()){msg.className='msg e';msg.textContent='اكتب الاسم';return}
+    let icon=it.icon||'';
+    if(img.files[0]){try{icon=await resizeIcon(img.files[0])}catch(e){}}
+    else if(!hasImg||emoji.value.trim())icon=emoji.value.trim();
+    const upd={...it,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),icon};
+    if(it.type==='link'){
+      const u=url.value.trim();
+      if(!/^https?:\/\//i.test(u)){msg.className='msg e';msg.textContent='الرابط لازم يبدأ بـ https://';return}
+      upd.url=u;
+    }
+    await commit(state.map(x=>x.id===it.id?upd:x),msg,true);
+  }},'حفظ التعديل');
+  modal([
+    h('h2',{},'تعديل: '+it.name),
+    h('label',{},'الاسم'),name,h('label',{},'الوصف'),desc,h('label',{},'الإصدار'),ver,
+    it.type==='link'?[h('label',{},'الرابط'),url]:h('div',{class:'note',style:'font-size:12px;color:var(--mut);margin-top:10px'},'ملف الـ APK نفسه ما يتغير من هنا. لتحديثه احذف التطبيق وأضفه من جديد.'),
+    h('label',{},'الأيقونة: إيموجي أو صورة'),emoji,h('div',{style:'height:8px'}),img,
+    h('div',{class:'row',style:'margin-top:14px'},save,h('button',{class:'b g',onclick:()=>settings()},'رجوع')),
+    msg
+  ]);
+}
 function settings(note){
   const msg=h('div',{class:'msg'});if(note){msg.className='msg o';msg.textContent=note}
   const type=h('select',{},h('option',{value:'apk'},'تطبيق (تحميل APK)'),h('option',{value:'link'},'رابط'));
@@ -212,8 +243,17 @@ function settings(note){
         commit(state.filter(x=>x.id!==it.id),msg,true);
       })();
     });
-    list.append(h('div',{class:'li'},iconEl(it),h('span',{},it.name+(it.type==='apk'?'':' (رابط)')),del));
+    list.append(h('div',{class:'li'},iconEl(it),h('span',{},it.name+(it.type==='apk'?'':' (رابط)')),h('button',{class:'b g',onclick:()=>editApp(it)},'تعديل'),del));
   });
+  const pin1=h('input',{type:'password',inputmode:'numeric',autocomplete:'off'});
+  const pin2=h('input',{type:'password',inputmode:'numeric',autocomplete:'off'});
+  const pmsg=h('div',{class:'msg'});
+  const savePin=()=>{
+    const a=pin1.value.trim();
+    if(a.length<4){pmsg.className='msg e';pmsg.textContent='الرمز لازم يكون 4 أرقام أو أكثر';return}
+    if(a!==pin2.value.trim()){pmsg.className='msg e';pmsg.textContent='الرمزان غير متطابقين';return}
+    ls.set('ap_pin',a);pin1.value='';pin2.value='';pmsg.className='msg o';pmsg.textContent='تم تغيير الرمز على هذا الجوال';
+  };
   const c=cfg();
   const repoIn=h('input',{dir:'ltr',placeholder:'username/my-apps',value:c.repo});
   const tokIn=h('input',{type:'password',dir:'ltr',placeholder:c.token?'محفوظ ✓ (اكتب جديد للتغيير)':'github_pat_...'});
@@ -230,6 +270,9 @@ function settings(note){
     h('div',{class:'row',style:'margin-top:14px'},add,h('button',{class:'b g',onclick:closeModal},'إغلاق')),
     msg,
     state.length?h('h2',{style:'margin-top:18px'},'المضاف حالياً'):null,list,
+    h('div',{class:'sep'}),h('h2',{},'تغيير الرمز'),
+    h('label',{},'الرمز الجديد (4 أرقام أو أكثر)'),pin1,h('label',{},'أعد كتابة الرمز'),pin2,
+    h('div',{style:'margin-top:10px'},h('button',{class:'b g',onclick:savePin},'حفظ الرمز')),pmsg,
     h('div',{class:'sep'}),h('h2',{},'ربط GitHub'),
     h('div',{style:'font-size:13px;line-height:1.7;color:var(--mut)'},'مرة وحدة بس: ',h('a',{href:'https://github.com/settings/personal-access-tokens/new',target:'_blank',rel:'noopener',style:'color:var(--ac)'},'سوِّ توكن من هنا'),' (Repository access: My-Apps فقط، Permissions ← Contents ← Read and write) ثم الصقه تحت.'),h('label',{},'المستودع'),repoIn,h('label',{},'التوكن'),tokIn,h('div',{style:'margin-top:10px'},link)
   ]);
