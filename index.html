@@ -111,11 +111,22 @@ function resizeIcon(file){
   });
 }
 const GH=()=>({Authorization:'Bearer '+cfg().token,Accept:'application/vnd.github+json'});
+async function api(method,path,body){
+  const r=await fetch('https://api.github.com/repos/'+cfg().repo+path,{method,headers:GH(),body:body?JSON.stringify(body):undefined});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(r.status+' '+((j&&j.message)||''));
+  return j;
+}
+function b64(file){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=()=>rej(f.error||new Error('read'));f.readAsDataURL(file)})}
 async function putFile(path,file){
-  const buf=new Uint8Array(await file.arrayBuffer());let bin='';
-  for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
-  const r=await fetch('https://api.github.com/repos/'+cfg().repo+'/contents/'+path,{method:'PUT',headers:GH(),body:JSON.stringify({message:'add apk',content:btoa(bin)})});
-  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(r.status+' '+m)}
+  const content=await b64(file);
+  const br=(await api('GET','')).default_branch||'main';
+  const blob=await api('POST','/git/blobs',{content,encoding:'base64'});
+  const ref=await api('GET','/git/ref/heads/'+br);
+  const base=await api('GET','/git/commits/'+ref.object.sha);
+  const tree=await api('POST','/git/trees',{base_tree:base.tree.sha,tree:[{path,mode:'100644',type:'blob',sha:blob.sha}]});
+  const c=await api('POST','/git/commits',{message:'add apk',tree:tree.sha,parents:[ref.object.sha]});
+  await api('PATCH','/git/refs/heads/'+br,{sha:c.sha});
 }
 async function delFile(path){
   const u='https://api.github.com/repos/'+cfg().repo+'/contents/'+path;
@@ -151,7 +162,7 @@ function settings(note){
     if(!u&&!f){msg.className='msg e';msg.textContent='اختر ملف APK أو اكتب رابط';return}
     const id=Date.now().toString(36);
     if(f){
-      if(f.size>95*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 95MB، استخدم Releases وحط الرابط';return}
+      if(f.size>95*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 95MB، وGitHub ما يقبل أكبر من 100MB. استخدم Releases وحط رابطه';return}
       if(!cfg().token){msg.className='msg e';msg.textContent='اربط GitHub أولاً من القسم تحت';return}
       const fn=id+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
       msg.className='msg';msg.textContent='جاري رفع الملف، انتظر...';
