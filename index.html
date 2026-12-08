@@ -75,10 +75,12 @@ function render(){
   const grid=h('div',{class:'grid'});
   if(!state.length)grid.append(h('div',{class:'empty'},'لا توجد تطبيقات بعد. افتح الإعدادات ⚙️ لإضافة أول تطبيق.'));
   state.forEach(it=>{
-    const a=h('a',{class:'tile',href:it.url,target:'_blank',rel:'noopener'},
+    const split=it.type==='apk'&&it.parts>0;
+    const a=h('a',{class:'tile',href:split?'#':it.url,target:split?'_self':'_blank',rel:'noopener'},
       h('span',{class:'bdg'},it.type==='apk'?('⬇ '+(it.ver||'APK')):'↗ رابط'),
       iconEl(it),h('div',{class:'nm'},it.name),h('div',{class:'ds'},it.desc||''));
-    if(it.type==='apk')a.setAttribute('download','');
+    if(it.type==='apk'&&!split)a.setAttribute('download','');
+    if(split)a.addEventListener('click',e=>{e.preventDefault();dlParts(it,a)});
     grid.append(a);
   });
   app.replaceChildren(
@@ -117,35 +119,43 @@ async function api(method,path,body){
   if(!r.ok)throw new Error(r.status+' '+((j&&j.message)||''));
   return j;
 }
+const CH=4*1024*1024;
 function b64(file){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=()=>rej(f.error||new Error('read'));f.readAsDataURL(file)})}
-async function putFile(path,file){
-  const content=await b64(file);
+async function pushFiles(adds,dels,text,onProg){
   const br=(await api('GET','')).default_branch||'main';
-  const blob=await api('POST','/git/blobs',{content,encoding:'base64'});
+  const entries=[];
+  for(let i=0;i<adds.length;i++){
+    const blob=await api('POST','/git/blobs',{content:await b64(adds[i].data),encoding:'base64'});
+    entries.push({path:adds[i].path,mode:'100644',type:'blob',sha:blob.sha});
+    if(onProg)onProg(i+1,adds.length);
+  }
+  dels.forEach(p=>entries.push({path:p,mode:'100644',type:'blob',sha:null}));
   const ref=await api('GET','/git/ref/heads/'+br);
   const base=await api('GET','/git/commits/'+ref.object.sha);
-  const tree=await api('POST','/git/trees',{base_tree:base.tree.sha,tree:[{path,mode:'100644',type:'blob',sha:blob.sha}]});
-  const c=await api('POST','/git/commits',{message:'add apk',tree:tree.sha,parents:[ref.object.sha]});
+  const tree=await api('POST','/git/trees',{base_tree:base.tree.sha,tree:entries});
+  const c=await api('POST','/git/commits',{message:text,tree:tree.sha,parents:[ref.object.sha]});
   await api('PATCH','/git/refs/heads/'+br,{sha:c.sha});
 }
-async function uploadAsset(fname,file){
-  const {repo}=cfg();
-  let rel;
-  try{rel=await api('GET','/releases/tags/apps')}
-  catch(e){rel=await api('POST','/releases',{tag_name:'apps',name:'Apps',body:'ملفات التطبيقات',make_latest:'false'})}
-  const r=await fetch('https://uploads.github.com/repos/'+repo+'/releases/'+rel.id+'/assets?name='+encodeURIComponent(fname),{method:'POST',headers:{...GH(),'Content-Type':'application/vnd.android.package-archive'},body:file});
-  let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok)throw new Error(r.status+' '+((j&&j.message)||''));
-  return {url:j.browser_download_url,id:j.id};
-}
-async function delAsset(id){
-  await fetch('https://api.github.com/repos/'+cfg().repo+'/releases/assets/'+id,{method:'DELETE',headers:GH()});
-}
-async function delFile(path){
-  const u='https://api.github.com/repos/'+cfg().repo+'/contents/'+path;
-  const g=await fetch(u,{headers:GH()});if(!g.ok)return;
-  const j=await g.json();
-  await fetch(u,{method:'DELETE',headers:GH(),body:JSON.stringify({message:'remove apk',sha:j.sha})});
+const partPaths=it=>it.parts?Array.from({length:it.parts},(_,i)=>it.url+'.part'+String(i+1).padStart(3,'0')):((it.url||'').startsWith('apks/')?[it.url]:[]);
+async function dlParts(it,a){
+  const ds=a.querySelector('.ds'),old=ds.textContent;
+  try{
+    const bl=[],ps=partPaths(it);
+    for(const p of ps){
+      ds.textContent='جاري التحميل '+(bl.length+1)+'/'+ps.length+'...';
+      const r=await fetch(p+'?t='+Date.now());
+      if(!r.ok)throw new Error(r.status);
+      bl.push(await r.blob());
+    }
+    const u=URL.createObjectURL(new Blob(bl,{type:'application/vnd.android.package-archive'}));
+    const x=h('a',{href:u,download:it.fname||(it.name+'.apk')});
+    document.body.append(x);x.click();x.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),120000);
+    ds.textContent=old;
+  }catch(e){
+    ds.textContent='تعذر التحميل، جرّب بعد دقيقة (قد لا يكون النشر اكتمل)';
+    setTimeout(()=>{ds.textContent=old},5000);
+  }
 }
 async function commit(next,msg,reopen){
   const {repo,token}=cfg();
@@ -173,18 +183,22 @@ function settings(note){
     const f=apk.files[0];
     if(!name.value.trim()){msg.className='msg e';msg.textContent='اكتب الاسم';return}
     if(!u&&!f){msg.className='msg e';msg.textContent='اختر ملف APK أو اكتب رابط';return}
-    const id=Date.now().toString(36);let assetId=null;
+    const id=Date.now().toString(36);let parts=0,fname='';
     if(f){
-      if(f.size>1.9*1024*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 2GB';return}
+      if(f.size>300*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 300MB';return}
       if(!cfg().token){msg.className='msg e';msg.textContent='اربط GitHub أولاً من القسم تحت';return}
       const fn=id+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-      msg.className='msg';msg.textContent='جاري رفع الملف، انتظر...';
-      try{const up=await uploadAsset(fn,f);u=up.url;assetId=up.id}
+      const adds=[];
+      if(f.size<=CH)adds.push({path:'apks/'+fn,data:f});
+      else{parts=Math.ceil(f.size/CH);for(let i=0;i<parts;i++)adds.push({path:'apks/'+fn+'.part'+String(i+1).padStart(3,'0'),data:f.slice(i*CH,(i+1)*CH)})}
+      u='apks/'+fn;fname=f.name;
+      msg.className='msg';msg.textContent='جاري الرفع...';
+      try{await pushFiles(adds,[],'add apk',(i,n)=>{msg.textContent='جاري الرفع '+i+'/'+n+'...'})}
       catch(e){msg.className='msg e';msg.textContent='تعذر رفع الملف ('+e.message+')';return}
     }
     let icon=emoji.value.trim();
     if(file.files[0]){try{icon=await resizeIcon(file.files[0])}catch(e){}}
-    const it={id,type:f?'apk':type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon,asset:assetId};
+    const it={id,type:f?'apk':type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon,parts:parts||undefined,fname:fname||undefined};
     await commit([...state,it],msg,true);
   }},'إضافة');
   const list=h('div',{});
@@ -193,8 +207,8 @@ function settings(note){
     del.addEventListener('click',()=>{
       if(!sure){sure=true;del.textContent='تأكيد؟';del.className='b d';return}
       (async()=>{
-        if(it.asset){msg.textContent='جاري الحذف...';try{await delAsset(it.asset)}catch(e){}}
-        if((it.url||'').startsWith('apks/')){msg.textContent='جاري الحذف...';try{await delFile(it.url)}catch(e){}}
+        const ps=partPaths(it);
+        if(ps.length){msg.className='msg';msg.textContent='جاري الحذف...';try{await pushFiles([],ps,'remove apk')}catch(e){}}
         commit(state.filter(x=>x.id!==it.id),msg,true);
       })();
     });
