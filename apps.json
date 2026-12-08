@@ -18,5 +18,16 @@
   "icon": "",
   "parts": 13,
   "fname": "app-release.apk"
+ },
+ {
+  "id": "mxe1oq4z",
+  "type": "apk",
+  "name": "LeoGuardian",
+  "desc": "تتبع الهاتف",
+  "ver": "",
+  "url": "apks/mxe1oq4z-app-debug.apk",
+  "icon": "",
+  "parts": 4,
+  "fname": "app-debug.apk"
  }
 ]
