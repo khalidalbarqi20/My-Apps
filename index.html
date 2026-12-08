@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تطبيقاتي</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b1f2a;--mut:#6b7280;--ac:#4f46e5;--bd:#e5e7eb;--ok:#16a34a;--bad:#dc2626;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#1a1e30;--tx:#eef0f8;--mut:#9aa3b8;--ac:#818cf8;--bd:#2a2f47;color-scheme:dark}}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;min-height:100vh}
+header{text-align:center;padding:28px 16px 8px}
+header h1{margin:0;font-size:26px}
+header p{margin:6px 0 0;color:var(--mut);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;padding:16px;max-width:900px;margin:0 auto}
+.tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:16px 10px;color:inherit;text-decoration:none;position:relative;transition:transform .15s}
+.tile:active{transform:scale(.96)}
+.ico{width:72px;height:72px;border-radius:18px;background:linear-gradient(135deg,#6366f1,#a855f7);display:flex;align-items:center;justify-content:center;font-size:38px;overflow:hidden}
+.ico img{width:100%;height:100%;object-fit:cover}
+.nm{font-weight:700;font-size:15px}
+.ds{font-size:12.5px;color:var(--mut);line-height:1.5}
+.bdg{position:absolute;top:8px;inset-inline-start:8px;font-size:11px;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:1px 7px;color:var(--mut)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 0}
+.gear{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));inset-inline-start:16px;width:46px;height:46px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:22px;cursor:pointer}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--card);width:100%;max-width:520px;max-height:90%;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.sheet h2{margin:0 0 12px;font-size:18px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:10px}
+.row{display:flex;gap:8px}
+button.b{font:inherit;border:0;border-radius:12px;padding:11px 16px;background:var(--ac);color:#fff;cursor:pointer;font-weight:700}
+button.g{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+button.d{background:var(--bad)}
+.li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}
+.li .ico{width:40px;height:40px;font-size:22px;border-radius:10px}
+.li span{flex:1;font-size:14px}
+.msg{margin-top:10px;font-size:13px;min-height:18px}
+.msg.e{color:var(--bad)}.msg.o{color:var(--ok)}
+.sep{border-top:1px solid var(--bd);margin:18px 0 6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const PIN='1323';
+const app=document.getElementById('app');
+let state=[];
+const ls={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const guess=()=>{const m=location.hostname.match(/^(.+)\.github\.io$/);const p=location.pathname.split('/')[1];return m&&p?m[1]+'/'+p:''};
+const cfg=()=>({repo:ls.get('ap_repo')||guess(),token:ls.get('ap_token')});
+
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k])}c.flat().filter(x=>x!=null&&x!==false).forEach(x=>e.append(x));return e};
+const enc=s=>btoa(unescape(encodeURIComponent(s)));
+const dec=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+
+async function gh(method,body){
+  const {repo,token}=cfg();
+  const r=await fetch('https://api.github.com/repos/'+repo+'/contents/apps.json',{method,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function load(){
+  const {repo,token}=cfg();
+  if(repo&&token){try{const r=await gh('GET');state=JSON.parse(dec(r.content));return}catch(e){}}
+  try{state=await (await fetch('apps.json?'+Date.now())).json()}catch(e){state=[]}
+}
+
+function iconEl(it){
+  const d=h('div',{class:'ico'});
+  if(it.icon&&it.icon.startsWith('data:image/')){const i=document.createElement('img');i.src=it.icon;i.alt='';d.append(i)}
+  else d.textContent=it.icon||(it.type==='apk'?'📱':'🔗');
+  return d;
+}
+function render(){
+  const grid=h('div',{class:'grid'});
+  if(!state.length)grid.append(h('div',{class:'empty'},'لا توجد تطبيقات بعد. افتح الإعدادات ⚙️ لإضافة أول تطبيق.'));
+  state.forEach(it=>{
+    const a=h('a',{class:'tile',href:it.url,target:'_blank',rel:'noopener'},
+      h('span',{class:'bdg'},it.type==='apk'?('⬇ '+(it.ver||'APK')):'↗ رابط'),
+      iconEl(it),h('div',{class:'nm'},it.name),h('div',{class:'ds'},it.desc||''));
+    if(it.type==='apk')a.setAttribute('download','');
+    grid.append(a);
+  });
+  app.replaceChildren(
+    h('header',{},h('h1',{},'تطبيقاتي'),h('p',{},'اضغط على أي تطبيق لتحميله أو فتحه')),
+    grid,
+    h('button',{class:'gear','aria-label':'الإعدادات',onclick:askPin},'⚙️')
+  );
+}
+function closeModal(){const m=document.getElementById('modal');if(m)m.remove()}
+function modal(content){closeModal();const o=h('div',{class:'ov',id:'modal',onclick:e=>{if(e.target===o)closeModal()}},h('div',{class:'sheet'},content));app.append(o)}
+
+function askPin(){
+  const inp=h('input',{type:'password',inputmode:'numeric',placeholder:'الرمز',autocomplete:'off'});
+  const msg=h('div',{class:'msg e'});
+  const go=()=>{if(inp.value===PIN)settings();else{msg.textContent='الرمز غير صحيح';inp.value=''}};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  modal([h('h2',{},'أدخل رمز الإعدادات'),inp,msg,h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'b',onclick:go},'دخول'),h('button',{class:'b g',onclick:closeModal},'إلغاء'))]);
+  setTimeout(()=>inp.focus(),50);
+}
+function fixUrl(u){
+  u=u.trim();
+  const m=u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/);
+  return m?'https://drive.google.com/uc?export=download&id='+m[1]:u;
+}
+function resizeIcon(file){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{const s=128,c=document.createElement('canvas');c.width=c.height=s;const x=c.getContext('2d');const m=Math.min(im.width,im.height);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,s,s);URL.revokeObjectURL(url);res(c.toDataURL('image/png'))};
+    im.onerror=rej;im.src=url;
+  });
+}
+async function commit(next,msg,reopen){
+  const {repo,token}=cfg();
+  if(!repo||!token){msg.className='msg e';msg.textContent='اربط GitHub أولاً (المستودع والتوكن) من القسم تحت';return}
+  msg.className='msg';msg.textContent='جاري الحفظ...';
+  try{
+    const cur=await gh('GET');
+    await gh('PUT',{message:'update apps',content:enc(JSON.stringify(next,null,1)),sha:cur.sha});
+    state=next;render();msg.className='msg o';msg.textContent='تم الحفظ';
+    if(reopen)settings('تم الحفظ');
+  }catch(e){msg.className='msg e';msg.textContent='تعذر الحفظ ('+e.message+'). تأكد من المستودع والتوكن وصلاحية Contents';}
+}
+function settings(note){
+  const msg=h('div',{class:'msg'});if(note){msg.className='msg o';msg.textContent=note}
+  const type=h('select',{},h('option',{value:'apk'},'تطبيق (تحميل APK)'),h('option',{value:'link'},'رابط'));
+  const name=h('input',{placeholder:'اسم التطبيق'});
+  const desc=h('textarea',{rows:'2',placeholder:'وصف قصير'});
+  const ver=h('input',{placeholder:'الإصدار (اختياري) مثل v1.0'});
+  const url=h('input',{dir:'ltr',placeholder:'https://... أو apks/app.apk'});
+  const emoji=h('input',{placeholder:'إيموجي مثل 🎮 (اختياري)'});
+  const file=h('input',{type:'file',accept:'image/*'});
+  const add=h('button',{class:'b',onclick:async()=>{
+    const u=fixUrl(url.value);
+    if(!name.value.trim()){msg.className='msg e';msg.textContent='اكتب الاسم';return}
+    if(!u){msg.className='msg e';msg.textContent='اكتب الرابط';return}
+    let icon=emoji.value.trim();
+    if(file.files[0]){try{icon=await resizeIcon(file.files[0])}catch(e){}}
+    const it={id:Date.now().toString(36),type:type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon};
+    await commit([...state,it],msg,true);
+  }},'إضافة');
+  const list=h('div',{});
+  state.forEach(it=>{
+    const del=h('button',{class:'b g'},'حذف');let sure=false;
+    del.addEventListener('click',()=>{
+      if(!sure){sure=true;del.textContent='تأكيد؟';del.className='b d';return}
+      commit(state.filter(x=>x.id!==it.id),msg,true);
+    });
+    list.append(h('div',{class:'li'},iconEl(it),h('span',{},it.name+(it.type==='apk'?'':' (رابط)')),del));
+  });
+  const c=cfg();
+  const repoIn=h('input',{dir:'ltr',placeholder:'username/my-apps',value:c.repo});
+  const tokIn=h('input',{type:'password',dir:'ltr',placeholder:c.token?'محفوظ ✓ (اكتب جديد للتغيير)':'github_pat_...'});
+  const link=h('button',{class:'b g',onclick:async()=>{
+    ls.set('ap_repo',repoIn.value.trim());
+    if(tokIn.value.trim())ls.set('ap_token',tokIn.value.trim());
+    await load();render();settings('تم الربط');
+  }},'حفظ الربط');
+  modal([
+    h('h2',{},'إضافة أو حذف'),
+    h('label',{},'النوع'),type,h('label',{},'الاسم'),name,h('label',{},'الوصف'),desc,
+    h('label',{},'الإصدار'),ver,h('label',{},'الرابط'),url,
+    h('label',{},'الأيقونة: إيموجي أو صورة'),emoji,h('div',{style:'height:8px'}),file,
+    h('div',{class:'row',style:'margin-top:14px'},add,h('button',{class:'b g',onclick:closeModal},'إغلاق')),
+    msg,
+    state.length?h('h2',{style:'margin-top:18px'},'المضاف حالياً'):null,list,
+    h('div',{class:'sep'}),h('h2',{},'ربط GitHub'),
+    h('label',{},'المستودع'),repoIn,h('label',{},'التوكن'),tokIn,h('div',{style:'margin-top:10px'},link)
+  ]);
+}
+load().then(render);
+</script>
+</body>
+</html>
