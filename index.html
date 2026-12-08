@@ -192,7 +192,7 @@ function settings(note){
     msg,
     state.length?h('h2',{style:'margin-top:18px'},'المضاف حالياً'):null,list,
     h('div',{class:'sep'}),h('h2',{},'ربط GitHub'),
-    h('label',{},'المستودع'),repoIn,h('label',{},'التوكن'),tokIn,h('div',{style:'margin-top:10px'},link)
+    h('div',{style:'font-size:13px;line-height:1.7;color:var(--mut)'},'مرة وحدة بس: ',h('a',{href:'https://github.com/settings/personal-access-tokens/new',target:'_blank',rel:'noopener',style:'color:var(--ac)'},'سوِّ توكن من هنا'),' (Repository access: My-Apps فقط، Permissions ← Contents ← Read and write) ثم الصقه تحت.'),h('label',{},'المستودع'),repoIn,h('label',{},'التوكن'),tokIn,h('div',{style:'margin-top:10px'},link)
   ]);
 }
 load().then(render);
