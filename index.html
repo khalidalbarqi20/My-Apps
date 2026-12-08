@@ -110,6 +110,19 @@ function resizeIcon(file){
     im.onerror=rej;im.src=url;
   });
 }
+const GH=()=>({Authorization:'Bearer '+cfg().token,Accept:'application/vnd.github+json'});
+async function putFile(path,file){
+  const buf=new Uint8Array(await file.arrayBuffer());let bin='';
+  for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
+  const r=await fetch('https://api.github.com/repos/'+cfg().repo+'/contents/'+path,{method:'PUT',headers:GH(),body:JSON.stringify({message:'add apk',content:btoa(bin)})});
+  if(!r.ok)throw new Error(r.status);
+}
+async function delFile(path){
+  const u='https://api.github.com/repos/'+cfg().repo+'/contents/'+path;
+  const g=await fetch(u,{headers:GH()});if(!g.ok)return;
+  const j=await g.json();
+  await fetch(u,{method:'DELETE',headers:GH(),body:JSON.stringify({message:'remove apk',sha:j.sha})});
+}
 async function commit(next,msg,reopen){
   const {repo,token}=cfg();
   if(!repo||!token){msg.className='msg e';msg.textContent='اربط GitHub أولاً (المستودع والتوكن) من القسم تحت';return}
@@ -128,15 +141,26 @@ function settings(note){
   const desc=h('textarea',{rows:'2',placeholder:'وصف قصير'});
   const ver=h('input',{placeholder:'الإصدار (اختياري) مثل v1.0'});
   const url=h('input',{dir:'ltr',placeholder:'https://... أو apks/app.apk'});
+  const apk=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive'});
   const emoji=h('input',{placeholder:'إيموجي مثل 🎮 (اختياري)'});
   const file=h('input',{type:'file',accept:'image/*'});
   const add=h('button',{class:'b',onclick:async()=>{
-    const u=fixUrl(url.value);
+    let u=fixUrl(url.value);
+    const f=apk.files[0];
     if(!name.value.trim()){msg.className='msg e';msg.textContent='اكتب الاسم';return}
-    if(!u){msg.className='msg e';msg.textContent='اكتب الرابط';return}
+    if(!u&&!f){msg.className='msg e';msg.textContent='اختر ملف APK أو اكتب رابط';return}
+    const id=Date.now().toString(36);
+    if(f){
+      if(f.size>95*1024*1024){msg.className='msg e';msg.textContent='الملف أكبر من 95MB، استخدم Releases وحط الرابط';return}
+      if(!cfg().token){msg.className='msg e';msg.textContent='اربط GitHub أولاً من القسم تحت';return}
+      const fn=id+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+      msg.className='msg';msg.textContent='جاري رفع الملف، انتظر...';
+      try{await putFile('apks/'+fn,f);u='apks/'+fn}
+      catch(e){msg.className='msg e';msg.textContent='تعذر رفع الملف ('+e.message+')';return}
+    }
     let icon=emoji.value.trim();
     if(file.files[0]){try{icon=await resizeIcon(file.files[0])}catch(e){}}
-    const it={id:Date.now().toString(36),type:type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon};
+    const it={id,type:f?'apk':type.value,name:name.value.trim(),desc:desc.value.trim(),ver:ver.value.trim(),url:u,icon};
     await commit([...state,it],msg,true);
   }},'إضافة');
   const list=h('div',{});
@@ -144,7 +168,10 @@ function settings(note){
     const del=h('button',{class:'b g'},'حذف');let sure=false;
     del.addEventListener('click',()=>{
       if(!sure){sure=true;del.textContent='تأكيد؟';del.className='b d';return}
-      commit(state.filter(x=>x.id!==it.id),msg,true);
+      (async()=>{
+        if((it.url||'').startsWith('apks/')){msg.textContent='جاري الحذف...';try{await delFile(it.url)}catch(e){}}
+        commit(state.filter(x=>x.id!==it.id),msg,true);
+      })();
     });
     list.append(h('div',{class:'li'},iconEl(it),h('span',{},it.name+(it.type==='apk'?'':' (رابط)')),del));
   });
@@ -159,7 +186,7 @@ function settings(note){
   modal([
     h('h2',{},'إضافة أو حذف'),
     h('label',{},'النوع'),type,h('label',{},'الاسم'),name,h('label',{},'الوصف'),desc,
-    h('label',{},'الإصدار'),ver,h('label',{},'الرابط'),url,
+    h('label',{},'الإصدار'),ver,h('label',{},'ملف APK (ارفعه من جوالك)'),apk,h('label',{},'أو رابط خارجي'),url,
     h('label',{},'الأيقونة: إيموجي أو صورة'),emoji,h('div',{style:'height:8px'}),file,
     h('div',{class:'row',style:'margin-top:14px'},add,h('button',{class:'b g',onclick:closeModal},'إغلاق')),
     msg,
