@@ -7,5 +7,16 @@
   "ver": "",
   "url": "apks/mxe0gakf-wa-widget__3_.apk",
   "icon": ""
+ },
+ {
+  "id": "mxe1j0a1",
+  "type": "apk",
+  "name": "Kwifi",
+  "desc": "التحكم بالراوتر",
+  "ver": "",
+  "url": "apks/mxe1j0a1-app-release.apk",
+  "icon": "",
+  "parts": 13,
+  "fname": "app-release.apk"
  }
 ]
