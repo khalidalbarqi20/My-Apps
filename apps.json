@@ -69,5 +69,14 @@
   "url": "apks/mxe26gs9-Leotube.apk",
   "icon": "",
   "fname": "Leotube.apk"
+ },
+ {
+  "id": "mxe2b7n3",
+  "type": "link",
+  "name": "التزاماتي",
+  "desc": "احسب التزاماتك",
+  "ver": "",
+  "url": "https://khalidalbarqi20.github.io/iltizamati/",
+  "icon": ""
  }
 ]
