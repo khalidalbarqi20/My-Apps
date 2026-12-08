@@ -59,5 +59,15 @@
   "url": "apks/mxe24xub-app-debug.apk",
   "icon": "",
   "fname": "app-debug.apk"
+ },
+ {
+  "id": "mxe26gs9",
+  "type": "apk",
+  "name": "Leotube",
+  "desc": "يوتيوب",
+  "ver": "",
+  "url": "apks/mxe26gs9-Leotube.apk",
+  "icon": "",
+  "fname": "Leotube.apk"
  }
 ]
