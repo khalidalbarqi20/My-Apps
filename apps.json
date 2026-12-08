@@ -38,5 +38,16 @@
   "ver": "",
   "url": "https://leoguardian.web.app/",
   "icon": ""
+ },
+ {
+  "id": "mxe1xfrh",
+  "type": "apk",
+  "name": "ادواتي",
+  "desc": "",
+  "ver": "",
+  "url": "apks/mxe1xfrh-app-release.apk",
+  "icon": "",
+  "parts": 39,
+  "fname": "app-release.apk"
  }
 ]
