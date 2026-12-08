@@ -49,5 +49,15 @@
   "icon": "",
   "parts": 39,
   "fname": "app-release.apk"
+ },
+ {
+  "id": "mxe24xub",
+  "type": "apk",
+  "name": "K_monitor",
+  "desc": "تتبع اذونات جهازك",
+  "ver": "",
+  "url": "apks/mxe24xub-app-debug.apk",
+  "icon": "",
+  "fname": "app-debug.apk"
  }
 ]
