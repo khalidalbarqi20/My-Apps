@@ -29,5 +29,14 @@
   "icon": "",
   "parts": 4,
   "fname": "app-debug.apk"
+ },
+ {
+  "id": "mxe1ql9i",
+  "type": "link",
+  "name": "تتبع الهاتف",
+  "desc": "رابط تتبع خاص بتطبيق LeoGuardian",
+  "ver": "",
+  "url": "https://leoguardian.web.app/",
+  "icon": ""
  }
 ]
